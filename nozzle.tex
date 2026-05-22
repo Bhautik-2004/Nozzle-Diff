@@ -1,0 +1,149 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath}
+\usepackage{amsfonts}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{geometry}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{booktabs}
+
+\geometry{margin=1in}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    filecolor=magenta,      
+    urlcolor=cyan,
+}
+
+\definecolor{codegreen}{rgb}{0,0.6,0}
+\definecolor{codegray}{rgb}{0.5,0.5,0.5}
+\definecolor{codepurple}{rgb}{0.58,0,0.82}
+\definecolor{backcolour}{rgb}{0.95,0.95,0.92}
+
+\lstdefinestyle{mystyle}{
+    backgroundcolor=\color{backcolour},   
+    commentstyle=\color{codegreen},
+    keywordstyle=\color{magenta},
+    numberstyle=\tiny\color{codegray},
+    stringstyle=\color{codepurple},
+    basicstyle=\ttfamily\footnotesize,
+    breakatwhitespace=false,         
+    breaklines=true,                 
+    captionpos=b,                    
+    keepspaces=true,                 
+    numbers=left,                    
+    numbersep=5pt,                  
+    showspaces=false,                
+    showstringspaces=false,
+    showtabs=false,                  
+    tabsize=2
+}
+\lstset{style=mystyle}
+
+\title{\textbf{Differentiable Physical Design:\\Autograd-Driven Fluid Dynamics Optimization}}
+\author{Bhautik Vaghamshi \\ \href{mailto:bhautikvaghamshi81@gmail.com}{bhautikvaghamshi81@gmail.com} \\ \href{https://github.com/Bhautik-2004}{github.com/Bhautik-2004}}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This paper explores the application of Differentiable Programming to mechanical engineering, moving past standard machine learning library calls to understand the actual math of gradient descent applied to physical geometries. By refactoring fluid dynamics equations into continuous, differentiable loss constraints, an Adam optimizer computes the exact gradients required to synthesize an ideal fluid nozzle. We detail the project changelog—analyzing early failed geometries—and thoroughly explain the final Friction-Compensated Witoszynski Curve architecture, supported by convergence metrics and an analysis of engineering caveats.
+\end{abstract}
+
+\section{Optimization Theory: Gradient Descent on Physical Objects}
+In standard deep learning, gradient descent optimizes abstract weights to minimize a statistical loss (e.g., Cross-Entropy). Differentiable physical design applies the exact same calculus, but the ``weights'' are the physical dimensions of an object (the node coordinates or radii). 
+
+If we define a physical system using PyTorch tensors, the autograd engine constructs a dynamic computational graph. During the backward pass, we calculate the partial derivative of the total physical loss $\mathcal{L}$ with respect to every radius segment $r_i$:
+\begin{equation}
+    \nabla_{r} \mathcal{L} = \left[ \frac{\partial \mathcal{L}}{\partial r_1}, \frac{\partial \mathcal{L}}{\partial r_2}, \dots, \frac{\partial \mathcal{L}}{\partial r_n} \right]
+\end{equation}
+By continuously stepping in the direction of $-\nabla_{r} \mathcal{L}$, the object literally morphs into its most mathematically efficient state. 
+
+\section{Project Changelog: Iterating on the Physics Engine}
+Engineering a perfect digital twin required multiple refactors to eliminate ``spaghetti code'' heuristics and enforce real-world thermodynamics.
+
+\subsection{Phase 1: The Heuristic Model (The Sudden Pinch)}
+The initial commit modeled physical loss as a combination of Material Volume ($\sum \pi r^2 dx$) and a crude skin friction heuristic proportional to $1/r^5$. 
+\textbf{The Result:} The AI gamed the mathematics. It kept the tube as wide as possible for 90\% of the length to avoid the $1/r^5$ penalty, then violently pinched the exit shut. While mathematically compliant, the sudden contraction would cause catastrophic flow separation in reality.
+
+\subsection{Phase 2: The Flow Separation Fix (The Flat-Line)}
+To fix the pinch, a penalty for excessive slope (angles $>8.5^\circ$) was introduced.
+\textbf{The Result:} The optimizer created a ``peanut'' shape. It squeezed the tube at exactly the maximum allowed angle, flat-lined to avoid volume penalties, and squeezed again at the end. The AI was still treating the physics like arbitrary rules to circumvent rather than a continuous fluid system.
+
+\subsection{Phase 3: The Pure Witoszynski Curve}
+We executed a major refactor, shifting focus to the Continuity Equation ($v \propto 1/r^2$). We introduced \textbf{Form Drag} to penalize sudden acceleration spikes: $\mathcal{L}_{\text{form}} = \sum (dv/dx)^2$. By zeroing out friction, the optimizer synthesized the \textit{Witoszynski Contraction Curve}, perfectly distributing kinetic energy and resulting in a flawless, linear velocity ramp.
+
+\section{The Final Phase: The Friction-Compensated Digital Twin}
+The pure Witoszynski curve assumes inviscid (frictionless) flow. To create a manufacturable, professional-grade part, we must balance smooth acceleration (Form Drag) against the physical reality of the fluid scraping the walls (Skin Friction). 
+
+\subsection{The Mathematics}
+Instead of heuristic penalties, we explicitly calculated the 3D slant surface area of the internal boundary layer. For each frustum segment:
+\begin{equation}
+    \text{Surface Area}_i = 2\pi \left(\frac{r_i + r_{i+1}}{2}\right) \sqrt{\Delta x^2 + \Delta r^2}
+\end{equation}
+Applying a realistic shear stress coefficient ($C_f = 0.005$), the true Skin Friction Drag is calculated dynamically based on the localized fluid velocity:
+\begin{equation}
+    \mathcal{L}_{\text{friction}} = \sum C_f \cdot \text{Surface Area}_i \cdot v_i^2
+\end{equation}
+
+\subsection{The Final Loss Function}
+The autograd engine is tasked with minimizing the master equation:
+\begin{equation}
+    \mathcal{L}_{\text{Total}} = \lambda_1 \sum \left(\frac{dv}{dx}\right)^2 + \lambda_2 \sum \left(C_f \cdot A_{\text{surf}} \cdot v^2\right) + \lambda_3 \mathcal{L}_{\text{expansion}}
+\end{equation}
+This forces a Pareto-optimal tug-of-war. The optimizer wants to make the nozzle \textit{longer} to smooth the acceleration, but wants to make it \textit{shorter} to minimize surface friction.
+
+\subsection{Optimization Convergence}
+Table \ref{tab:optimization_logs} illustrates the terminal output across 2000 epochs. Note how the autograd engine rapidly minimizes the initial catastrophic Form Drag (acceleration variance), deliberately sacrificing a small amount of Skin Friction to achieve hydrodynamic equilibrium.
+
+\begin{table}[h!]
+    \centering
+    \begin{tabular}{cccc}
+        \toprule
+        \textbf{Epoch} & \textbf{Total Loss} & \textbf{Form Drag} & \textbf{Skin Friction} \\
+        \midrule
+        0 & 928.46 & 9.10 & 0.37 \\
+        500 & 155.33 & 0.82 & 1.47 \\
+        1000 & 155.12 & 0.81 & 1.49 \\
+        1500 & 155.06 & 0.80 & 1.50 \\
+        1999 & 155.07 & 0.80 & 1.50 \\
+        \bottomrule
+    \end{tabular}
+    \caption{Convergence metrics for the Friction-Compensated Witoszynski optimization. Equilibrium is largely reached by epoch 500.}
+    \label{tab:optimization_logs}
+\end{table}
+
+\subsection{3D Geometry Visualization}
+To visualize the optimized nozzle design in three dimensions, we render the axisymmetric profile as a full 3D solid of revolution. The resulting geometry exhibits the smooth contraction characteristic of the Friction-Compensated Witoszynski Curve.
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.9\textwidth]{plots.png}
+    \caption{Cross-sectional profile of the optimized nozzle geometry, showing the axial contour and corresponding velocity distribution along the flow path.}
+\end{figure}
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.9\textwidth]{3d-plot.png}
+    \caption{Three-dimensional rendering of the complete optimized nozzle geometry, visualizing the full 3D solid of revolution created from the axisymmetric profile.}
+\end{figure}
+
+\section{Caveats and Engineering Limitations}
+While the differentiable physics pipeline successfully synthesizes an optimized geometry, several engineering limitations must be acknowledged before deploying the design into physical production:
+
+\begin{itemize}
+    \item \textbf{1D Heuristics vs. True 3D CFD (Navier-Stokes):} Our physics engine assumes uniform laminar flow across 1D slices. In reality, fluid dynamics in a rapidly contracting nozzle involves complex 3D turbulence, boundary layer separation, and non-uniform velocity profiles. A true digital twin would require embedding a full Navier-Stokes solver (e.g., via the Taichi library) inside the PyTorch computational graph, which would exponentially increase compute time and memory overhead.
+    \item \textbf{Manufacturing Tolerances:} The PyTorch optimizer outputs a 32-bit floating-point geometry, assuming a mathematically flawless continuous surface. Physical fabrication methods, such as FDM 3D printing or CNC turning, introduce inherent micro-roughness. This roughness alters the assumed shear stress coefficient ($C_f = 0.005$), potentially triggering localized micro-cavitation that the AI model cannot predict.
+    \item \textbf{Steady-State Assumption:} The autograd engine optimized for a steady-state fluid velocity. It does not account for transient pressure spikes, such as ``water hammer'' effects, that occur during the initial startup phase when the fluid first impacts the dry nozzle walls.
+\end{itemize}
+
+\section{Conclusion \& Future Work}
+By embracing object-oriented programming to modularize the physical constraints, we successfully forced a PyTorch optimizer to design a mathematically flawless hydrodynamic nozzle. The final shape sacrifices a fraction of a percent of ideal acceleration smoothness to drastically reduce boundary layer friction. 
+
+Future engineering efforts will involve packaging this optimization loop into a scalable backend architecture. Deploying this differential physics engine via a FastAPI service will allow users to submit custom constraint payloads and dynamically generate bespoke 3D-printable STL files on demand.
+
+\end{document}
